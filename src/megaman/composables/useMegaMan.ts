@@ -627,7 +627,7 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
     if (direction.value === undefined) return;
 
     attacking.value = true;
-    bullets.createBullet(charge.value, direction.value);
+    bullets.createBullet(charge.value, direction.value, !grounded.value || climbing.value);
     charge.value = 0;
   };
 
