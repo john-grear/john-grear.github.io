@@ -96,6 +96,8 @@
 
   <Ladder :variant="7" :height="8" class="top-325 right-45 absolute"></Ladder>
 
+  <Ladder :variant="7" :height="3" class="top-425 left-45 absolute"></Ladder>
+
   <CustomCard class="ground">
     <p>
       I’ve got a pretty wild sock collection—easily over 100 pairs at this point. It all started
