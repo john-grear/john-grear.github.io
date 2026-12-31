@@ -20,6 +20,8 @@
   --walk-state: 0;
   /* 0 (idle), 10 (jumping) */
   --jump-state: 0;
+  /* 0 (idle), 13 (right hand), 14 (left hand), 16 (top ladder) */
+  --climb-state: 0;
   /* 0 (idle), 12 (sliding) */
   --slide-state: 0;
   /* 0 (none), 6 (idle), 7 - 9 (walking) */
@@ -39,6 +41,7 @@
   transform: translate(var(--positionX), var(--positionY)) scale(calc(var(--direction) * 4), 4);
   transform-origin: center;
   position: absolute;
+  z-index: 10;
 
   /* Collision Box Alignment */
   display: flex;
@@ -81,6 +84,33 @@
   --jump-state: 10;
 }
 
+.mega-man[climbing='true'][right-hand-climbing='true'] {
+  --climb-state: 13;
+}
+
+.mega-man[attacking='true'][climbing='true'][right-hand-climbing='true'] {
+  /* Shifts climb animation 2 frames right */
+  --attack-state: 2;
+}
+
+.mega-man[climbing='true'][left-hand-climbing='true'] {
+  --climb-state: 14;
+}
+
+.mega-man[attacking='true'][climbing='true'][left-hand-climbing='true'] {
+  /* Shifts climb animation 1 frame right */
+  --attack-state: 1;
+}
+
+.mega-man[climbing='true'][top-ladder-climbing='true'] {
+  --climb-state: 16;
+}
+
+.mega-man[attacking='true'][climbing='true'][top-ladder-climbing='true'] {
+  /* Shifts climb animation 1 frame left */
+  --attack-state: -1;
+}
+
 .mega-man[sliding='true'] {
   --slide-state: 12;
 }
@@ -94,7 +124,7 @@
     maxChargeAnimation var(--maxChargeAnimation-duration, 0s) steps(1, end) infinite;
 }
 
-.mega-man[walking='false'][stopped-walking='true'][jumping='false'][sliding='false'] {
+.mega-man[walking='false'][stopped-walking='true'][jumping='false'][sliding='false'][climbing='false'] {
   /* Enables walk animations */
   animation:
     walkStopAnimation 0.06s steps(1, end),
@@ -126,7 +156,8 @@
   }
 }
 
-.mega-man[attacking='true'][walking='false'][jumping='false'] {
+.mega-man[attacking='true'][walking='false'][jumping='false'][climbing='false'] {
+  /* Shifts walk animation 6 frames right */
   --attack-state: 6;
 }
 
@@ -136,7 +167,7 @@
 }
 
 .mega-man[attacking='true'][jumping='true'] {
-  /* Shifts walk animation 1 frames right */
+  /* Shifts walk animation 1 frame right */
   --attack-state: 1;
 }
 
@@ -179,8 +210,8 @@
 .mega-man[spawning='false'][spawned='false'] {
   --backgroundPositionX: calc(
     (
-        var(--idle-state) + var(--walk-state) + var(--jump-state) + var(--slide-state) +
-          var(--attack-state)
+        var(--idle-state) + var(--walk-state) + var(--jump-state) + var(--climb-state) +
+          var(--slide-state) + var(--attack-state)
       ) *
       -32px
   );

@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import ControlsText from '@/megaman/components/ControlsText.vue';
+  import Ladder from '@/megaman/components/Ladder.vue';
   import MegaMan from '@/megaman/components/MegaMan.vue';
   import Spawn from '@/megaman/components/Spawn.vue';
 
@@ -31,6 +32,8 @@
       be a dream! I enjoy playing video games, cooking new foods, and solving puzzles.
     </p>
   </CustomCard>
+
+  <Ladder :variant="7" :height="8" class="top-110 left-35 absolute"></Ladder>
 
   <div class="passable flex w-[40%] justify-center">
     <img
@@ -88,6 +91,12 @@
       @show-dialog="enableSocksDialog"
     />
   </div>
+
+  <Ladder :variant="7" :height="4" class="top-255 right-25 absolute"></Ladder>
+
+  <Ladder :variant="7" :height="8" class="top-325 right-45 absolute"></Ladder>
+
+  <Ladder :variant="7" :height="3" class="top-425 left-45 absolute"></Ladder>
 
   <CustomCard class="ground">
     <p>

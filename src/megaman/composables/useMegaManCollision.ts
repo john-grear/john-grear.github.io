@@ -2,10 +2,12 @@ import { ref } from 'vue';
 
 import { Bounds, useBounds } from './useBounds';
 import { CollisionObject, useCollisionObjects } from './useCollisionObject';
+import { useLadders } from './useLadder';
 import { MegaManTransform } from './useMegaManTransform';
 import { useWindow } from './useWindow';
 
 const collisionObjects = useCollisionObjects();
+const ladders = useLadders();
 const { createBounds, updateBounds } = useBounds();
 
 export type MegaManCollision = ReturnType<typeof useMegaManCollision>;
@@ -15,6 +17,10 @@ export const useMegaManCollision = (
   transform: MegaManTransform,
   windowService: ReturnType<typeof useWindow>
 ) => {
+  const slideHeightPercent = 0.65 / 0.75;
+  const climbHeightOffset = 10;
+  const ladderWidthOffset = 32;
+
   const bounds = ref<Bounds>(createBounds(element));
 
   const { windowBounds } = windowService;
@@ -30,11 +36,15 @@ export const useMegaManCollision = (
    * @param newRight          - Right bound to check collision with.
    * @returns Distance to collision object (or window) if found, otherwise `NaN`.
    */
-  const getHorizontalCollision = (
-    isAttemptingSlide: boolean = false,
-    newLeft: number = bounds.value.left,
-    newRight: number = bounds.value.right
-  ): number => {
+  const getHorizontalCollision = (options?: {
+    isAttemptingSlide?: boolean;
+    newLeft?: number;
+    newRight?: number;
+  }): number => {
+    const isAttemptingSlide = !!options?.isAttemptingSlide;
+    const newLeft = options?.newLeft ?? bounds.value.left;
+    const newRight = options?.newRight ?? bounds.value.right;
+
     const getCollision = (objectLeft: number, objectRight: number, isWindow: boolean = false) => {
       const distToRight = newLeft - objectRight; // MegaMan left → object’s right
       const distToLeft = newRight - objectLeft; // MegaMan right → object’s left
@@ -72,6 +82,38 @@ export const useMegaManCollision = (
   };
 
   /**
+   * Checks all ladders to see which are being collided with.
+   *
+   * @returns Ladder object if collided with, otherwise null.
+   */
+  const getCollidedLadder = (isAttemptingClimb: boolean = true) => {
+    for (const object of ladders.list) {
+      // Only consider ladders that overlap vertically
+      if (!checkWithinVerticalBounds(object, false, isAttemptingClimb)) continue;
+
+      // Only consider ladders that overlap horizontally
+      if (!checkWithinHorizontalBounds(object, false, isAttemptingClimb)) continue;
+
+      return object;
+    }
+
+    return null;
+  };
+
+  /**
+   * Gets ladder that's within vertical bound and returns whether it's in the horizontal bounds.
+   *
+   * @returns Whether a ladder object is inside vertical and horizontal bounds.
+   */
+  const isInsideLadder = () => {
+    const ladder = getCollidedLadder(false);
+
+    return (
+      !!ladder && ladder.bounds.left > bounds.value.left && ladder.bounds.right < bounds.value.right
+    );
+  };
+
+  /**
    * Checks if there is a collision by getting the distance to a horizontal collision and returning
    * whether the distance is NaN or not.
    *
@@ -86,29 +128,31 @@ export const useMegaManCollision = (
     newLeft: number = bounds.value.left,
     newRight: number = bounds.value.right
   ) => {
-    const collisionDistance = getHorizontalCollision(isAttemptingSlide, newLeft, newRight);
+    const collisionDistance = getHorizontalCollision({ isAttemptingSlide, newLeft, newRight });
     return !Number.isNaN(collisionDistance);
   };
 
   /**
-   * Calculates distance to any collisions with either the window top or any of the collisionObjects
+   * Calculates distance to any collisions with either the window top or any of the collision objects
    * above mega man, ensuring they are within the horziontal bounds.
    *
    * @param newTop    - Top bound to check collision with.
    * @returns Distance to collision object (or window) if found, otherwise `NaN`.
    */
   const getTopCollision = (newTop: number = bounds.value.top) => {
-    const distance = newTop - windowBounds.top;
+    const distanceToWindowTop = newTop - windowBounds.top;
     const currentDistance = bounds.value.top - windowBounds.top;
 
-    if (distance <= 0) return currentDistance;
+    if (distanceToWindowTop <= 0) return currentDistance;
+
+    const insideLadder = isInsideLadder();
 
     for (const object of collisionObjects.list) {
       // Skip any objects below mega man
       if (bounds.value.bottom < object.bounds.bottom) continue;
 
       // Skip any objects where not in horizontal bounds
-      if (!checkWithinHorizontalBounds(object)) continue;
+      if (!checkWithinHorizontalBounds(object, false, insideLadder)) continue;
 
       const objectBottom = object.bounds.bottom;
       const distance = newTop - objectBottom;
@@ -135,24 +179,26 @@ export const useMegaManCollision = (
   };
 
   /**
-   * Calculates distance to any collisions with either the window bottom or any of the collisionObjects
+   * Calculates distance to any collisions with either the window bottom or any of the collision objects
    * below mega man, ensuring they are within the horziontal bounds.
    *
    * @param newBottom - Bottom bound to check collision with.
    * @returns Distance to collision object (or window) if found, otherwise `NaN`.
    */
   const getGroundCollision = (newBottom: number = bounds.value.bottom): number => {
-    const distance = newBottom - windowBounds.bottom;
+    const distanceToWindowBottom = newBottom - windowBounds.bottom;
     const currentDistance = bounds.value.bottom - windowBounds.bottom;
 
-    if (distance >= 0) return -currentDistance;
+    if (distanceToWindowBottom >= 0) return -currentDistance;
+
+    const insideLadder = isInsideLadder();
 
     for (const object of collisionObjects.list) {
       // Skip any objects above mega man
       if (bounds.value.bottom > object.bounds.bottom) continue;
 
       // Skip any objects where not in horizontal bounds
-      if (!checkWithinHorizontalBounds(object)) continue;
+      if (!checkWithinHorizontalBounds(object, false, insideLadder)) continue;
 
       const objectTop = object.bounds.top;
       const distance = newBottom - objectTop;
@@ -179,6 +225,18 @@ export const useMegaManCollision = (
   };
 
   /**
+   * Checks if there is a collision by getting the distance to a ladder below mega man (if any) and returning
+   * whether the distance between the top of the ladder is greater than the bottom of mega man.
+   *
+   * @returns True if there is a ladder under mega man, otherwise false.
+   */
+  const checkOnLadder = (): boolean => {
+    const ladder = getCollidedLadder();
+
+    return !!ladder && ladder.bounds.top >= bounds.value.bottom;
+  };
+
+  /**
    * Check if the given object is within the horizontal bounds of mega man.
    *
    * @param object    - Bounding rectangle of the object to check.
@@ -187,18 +245,23 @@ export const useMegaManCollision = (
    */
   const checkWithinHorizontalBounds = (
     object: CollisionObject,
-    inclusive: boolean = false
+    inclusive: boolean = false,
+    insideLadder: boolean = false
   ): boolean => {
     const isWithinBounds = (coord: number, bounds: Bounds) =>
       inclusive
         ? coord >= bounds.left && coord <= bounds.right
         : coord > bounds.left && coord < bounds.right;
 
+    const left = insideLadder ? bounds.value.left + ladderWidthOffset : bounds.value.left;
+    const right = insideLadder ? bounds.value.right - ladderWidthOffset : bounds.value.right;
+    const localBounds = { ...bounds.value, left, right };
+
     return (
-      isWithinBounds(bounds.value.left, object.bounds) ||
-      isWithinBounds(bounds.value.right, object.bounds) ||
-      isWithinBounds(object.bounds.left, bounds.value) ||
-      isWithinBounds(object.bounds.right, bounds.value)
+      isWithinBounds(localBounds.left, object.bounds) ||
+      isWithinBounds(localBounds.right, object.bounds) ||
+      isWithinBounds(object.bounds.left, localBounds) ||
+      isWithinBounds(object.bounds.right, localBounds)
     );
   };
 
@@ -211,10 +274,11 @@ export const useMegaManCollision = (
    */
   const checkWithinVerticalBounds = (
     object: CollisionObject,
-    isAttemptingSlide: boolean = false
+    isAttemptingSlide: boolean = false,
+    isAttemptingClimb: boolean = false
   ): boolean => {
     let top = bounds.value.top;
-    const bottom = bounds.value.bottom;
+    let bottom = bounds.value.bottom;
 
     const objectTop = object.bounds.top;
     const objectBottom = object.bounds.bottom;
@@ -222,9 +286,14 @@ export const useMegaManCollision = (
     // Offset sliding / in air height
     if (isAttemptingSlide) {
       const height = bottom - top;
-      const slideHeight = height * (0.65 / 0.75);
+      const slideHeight = height * slideHeightPercent;
       const difference = height - slideHeight;
       top = top + difference;
+    }
+
+    if (isAttemptingClimb) {
+      top = top - climbHeightOffset;
+      bottom = bottom + climbHeightOffset;
     }
 
     const isWithinBounds = (coord: number, topBound: number, bottomBound: number) =>
@@ -275,11 +344,20 @@ export const useMegaManCollision = (
    *
    * @param deltaX - Change in X position that mega man is attempting to move.
    */
-  const attemptUpdateHorizontalBounds = (deltaX: number, isAttemptingSlide: boolean = false) => {
+  const attemptUpdateHorizontalBounds = (
+    deltaX: number,
+    isAttemptingSlide: boolean = false,
+    isAttemptingClimb: boolean = false
+  ) => {
     const newLeft = bounds.value.left + deltaX;
     const newRight = bounds.value.right + deltaX;
 
-    const collisionDistance = getHorizontalCollision(isAttemptingSlide, newLeft, newRight);
+    const collisionDistance = getHorizontalCollision({ isAttemptingSlide, newLeft, newRight });
+
+    if (isAttemptingClimb) {
+      updateHorizontalBounds(deltaX);
+      return;
+    }
 
     updateHorizontalBounds(!Number.isNaN(collisionDistance) ? collisionDistance : deltaX);
   };
@@ -305,6 +383,11 @@ export const useMegaManCollision = (
     checkHorizontalCollision,
     checkHitCeiling,
     checkOnGround,
+    checkOnLadder,
+    getTopCollision,
+    getGroundCollision,
+    getCollidedLadder,
+    isInsideLadder,
     checkWithinHorizontalBounds,
     checkWithinVerticalBounds,
     updateHorizontalBounds,

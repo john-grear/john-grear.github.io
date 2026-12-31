@@ -5,6 +5,7 @@ import { Bullets } from './useBullet';
 import { useCollisionObjects } from './useCollisionObject';
 import { DeathParticles } from './useDeathParticle';
 import { useInput } from './useInput';
+import { useLadders } from './useLadder';
 import { MegaMan, useMegaMan } from './useMegaMan';
 import { useTime } from './useTime';
 import { useWindow } from './useWindow';
@@ -17,6 +18,7 @@ const megaMan = ref<MegaMan>();
 const bullets = ref<Bullets>();
 const deathParticles = ref<DeathParticles>();
 const collisionObjects = useCollisionObjects();
+const ladders = useLadders();
 
 const windowService = useWindow();
 const { resizeWindow } = windowService;
@@ -39,6 +41,8 @@ const start = () => {
   // markDivsAsGround();
 
   findCollisionObjects();
+
+  findLadders();
 
   resizeWindow();
 
@@ -134,6 +138,15 @@ const findCollisionObjects = () => {
   var groundTagElements = Array.from(document.getElementsByClassName('ground')) as HTMLElement[];
 
   groundTagElements.forEach((element) => collisionObjects.createCollisionObject(element));
+};
+
+/**
+ * Find all elements tagged as ground and adds them as Ladder's to an array
+ */
+const findLadders = () => {
+  var ladderTagElements = Array.from(document.getElementsByClassName('ladder')) as HTMLElement[];
+
+  ladderTagElements.forEach((element) => ladders.createLadder(element));
 };
 
 export const useGame = () => {

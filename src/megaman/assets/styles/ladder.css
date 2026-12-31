@@ -1,0 +1,18 @@
+.ladder {
+  --ladder-width: 16px;
+  --ladder-height: 16px;
+
+  --variant: 1; /* 1 - 25*/
+
+  width: var(--ladder-width);
+  height: var(--ladder-height);
+  scale: 4;
+  transform-origin: top;
+  margin-inline: 16px;
+
+  background-image: url('../images/ladders.png');
+  background-position: calc(var(--variant) * 16px) 0px;
+  background-repeat: repeat;
+
+  z-index: 1;
+}

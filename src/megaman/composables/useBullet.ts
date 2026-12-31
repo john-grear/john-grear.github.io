@@ -13,6 +13,7 @@ const shootDelay = 100;
 
 const movingSpeed = 10;
 const topOffset = 32;
+const topOffsetWhileJumpingOrClimbing = topOffset * 0.05;
 const rightOffset = 0;
 const leftOffset = -32;
 
@@ -53,8 +54,13 @@ export const useBullets = (
    *
    * @param charge - Charge of the bullet to determine it's sprite / power.
    * @param direction - Left / right direction that the bullet is moving in.
+   * @param isJumpingOrClimbing - Whether to raise the height of the bullet or not.
    */
-  const createBullet = (charge: number, direction: number) => {
+  const createBullet = (
+    charge: number,
+    direction: number,
+    isJumpingOrClimbing: boolean = false
+  ) => {
     if (!canSpawn()) return;
 
     const newBullet: Bullet = {
@@ -65,7 +71,7 @@ export const useBullets = (
     };
 
     createHtmlElement(newBullet);
-    setPosition(newBullet);
+    setPosition(newBullet, isJumpingOrClimbing);
 
     list.push(newBullet);
 
@@ -107,12 +113,13 @@ export const useBullets = (
   /**
    * Flip and position the bullet based on Mega Man flipped state and position
    */
-  const setPosition = (bullet: Bullet) => {
+  const setPosition = (bullet: Bullet, isJumpingOrClimbing: boolean = false) => {
     if (!bullet.element || !megaManBounds) return;
 
     bullet.element.style.setProperty('--direction', bullet.direction.toString());
 
-    const relativeTop = megaManBounds.top + topOffset;
+    const relativeTop =
+      megaManBounds.top + (isJumpingOrClimbing ? topOffsetWhileJumpingOrClimbing : topOffset);
     const relativeLeft = megaManBounds.left + leftOffset;
     const relativeRight = megaManBounds.right + rightOffset;
 

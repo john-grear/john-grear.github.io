@@ -1,6 +1,7 @@
 @import url('bullet.css');
 @import url('death-particle.css');
 @import url('mega-man.css');
+@import url('ladder.css');
 
 .ground {
   user-select: none;
@@ -11,4 +12,5 @@
   top: 0;
   left: 0;
   contain: layout;
+  z-index: 10;
 }

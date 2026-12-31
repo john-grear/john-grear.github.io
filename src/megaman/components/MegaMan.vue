@@ -12,6 +12,10 @@
   const wasWalking = computed(() => megaMan.value?.wasWalking);
   const jumping = computed(() => !megaMan.value?.grounded && !spawning.value);
   const sliding = computed(() => megaMan.value?.sliding);
+  const climbing = computed(() => megaMan.value?.climbing);
+  const rightHandClimbing = computed(() => megaMan.value?.rightHandClimbing);
+  const leftHandClimbing = computed(() => megaMan.value?.leftHandClimbing);
+  const topLadderClimbing = computed(() => megaMan.value?.topLadderClimbing);
   const attacking = computed(() => megaMan.value?.attacking);
   const lowCharging = computed(() => megaMan.value?.lowCharging);
   const maxCharging = computed(() => megaMan.value?.maxCharging);
@@ -56,6 +60,10 @@
       :stopped-walking="wasWalking"
       :jumping="jumping"
       :sliding="sliding"
+      :climbing="climbing"
+      :right-hand-climbing="rightHandClimbing"
+      :left-hand-climbing="leftHandClimbing"
+      :top-ladder-climbing="topLadderClimbing"
       :attacking="attacking"
       :low-charging="lowCharging"
       :max-charging="maxCharging"
