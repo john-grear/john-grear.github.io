@@ -24,6 +24,10 @@ export const slideSpeed = 650;
 export const slideTimeLimit = 300;
 export const jumpingSpeed = 650;
 export const jumpTimeLimit = 300;
+export const climbingSpeed = 300;
+export const climbGrappleDistance = 40;
+export const climbLadderTopShiftOffset = 30;
+export const climbLadderTopOffset = 20;
 export const gravity = 1500;
 export const fallTimeLimit = 150;
 export const minChargeValue = 250;
@@ -46,6 +50,10 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
   const jumpTime = ref(0);
   const fallTime = ref(0);
   const grounded = ref(false);
+  const climbing = ref(false);
+  const rightHandClimbing = ref(false);
+  const leftHandClimbing = ref(false);
+  const topLadderClimbing = ref(false);
   const attacking = ref(false);
   const chargeInterval = ref(0);
   const charge = ref(0);
@@ -79,6 +87,9 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
     walking,
     sliding,
     jumping,
+    climbing,
+    rightHandClimbing,
+    leftHandClimbing,
     grounded,
     attacking
   );
@@ -117,9 +128,7 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
     if (isOffScreenX(collision.bounds.value)) {
       die();
     } else {
-      grounded.value = false;
-      applyGravity();
-      enableFalling();
+      if (!climbing.value) enableFalling();
     }
 
     resetActiveKeys();
@@ -145,6 +154,14 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
    * Shortcut for direction access
    */
   const direction = computed(() => transform.direction.value);
+
+  watch(climbing, (v) => {
+    if (v) return;
+
+    rightHandClimbing.value = false;
+    leftHandClimbing.value = false;
+    topLadderClimbing.value = false;
+  });
 
   watch(walking, (v) => {
     wasWalking.value = !((v as boolean | undefined) ?? false);
@@ -236,6 +253,7 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
     walk();
     slide();
     jump();
+    climb();
     applyGravity();
     buildUpCharge();
   };
@@ -263,15 +281,16 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
       return;
     }
 
-    if (sliding.value) return;
+    if (sliding.value || climbing.value) return;
 
     walking.value = true;
     transform.updateDirection(leftPressed);
 
     const velocity = walkingSpeed * direction.value * deltaTime.value;
-    collision.attemptUpdateHorizontalBounds(velocity);
+    if (!collision.isInsideLadder() || !collision.checkHorizontalCollision())
+      collision.attemptUpdateHorizontalBounds(velocity);
 
-    if (!jumping.value && !collision.checkOnGround()) {
+    if (!jumping.value && !collision.checkOnGround() && !collision.checkOnLadder()) {
       enableFalling();
     }
   };
@@ -394,6 +413,16 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
       return;
     }
 
+    // Stop climbing when attempting to jump, even if not on ground
+    if (climbing.value) {
+      if (jumpButtonReleased.value) {
+        climbing.value = false;
+        enableFalling();
+      }
+
+      return;
+    }
+
     // Don't allow jumping when sliding with a ceiling above
     if (!jumping.value && jumpButtonReleased.value) {
       const willHitCeiling = collision.checkHitCeiling();
@@ -402,8 +431,6 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
 
       if (grounded.value) enableJumping();
     }
-
-    if (!jumping.value && !grounded.value) return;
 
     if (!jumping.value) return;
 
@@ -428,7 +455,99 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
     }
 
     collision.attemptUpdateVerticalBounds(-velocity);
-    grounded.value = false;
+    enableFalling();
+  };
+
+  /**
+   * Climb, center on ladder, check for collisions, and update vertical position and animation.
+   */
+  const climb = () => {
+    if (sliding.value) return;
+
+    const ladder = collision.getCollidedLadder();
+
+    if (!ladder) {
+      climbing.value = false;
+      return;
+    }
+
+    const leftPressed = activeKeys.left;
+    const rightPressed = activeKeys.right;
+    if (leftPressed || rightPressed) transform.updateDirection(leftPressed ?? !rightPressed);
+
+    const goingUp = activeKeys.up;
+    const goingDown = activeKeys.down;
+
+    if (!goingUp && !goingDown) return;
+
+    const onGround = collision.checkOnGround();
+
+    const ladderTop = ladder.bounds.top;
+    const top = collision.bounds.value.top;
+    const diffInTopHeight = ladderTop - top;
+    const belowLadderTop = diffInTopHeight < 0;
+    const aboveLadderTop = diffInTopHeight >= 0;
+
+    if (goingDown && onGround && belowLadderTop) {
+      climbing.value = false;
+      return;
+    }
+
+    // Start climbing if not already
+    if (!climbing.value) {
+      const leftDistance = collision.bounds.value.left - ladder.bounds.left;
+      const rightDistance = collision.bounds.value.right - ladder.bounds.right;
+
+      const distance = (leftDistance + rightDistance) / 2;
+
+      if (Math.abs(distance) > climbGrappleDistance) return;
+
+      // Grapple to center of ladder
+      if ((goingDown && aboveLadderTop) || (goingUp && belowLadderTop))
+        collision.attemptUpdateHorizontalBounds(-distance, false, true);
+
+      // Disable all actions and climb up / down
+      sliding.value = false;
+      walking.value = false;
+      disableGravity();
+
+      climbing.value = true;
+
+      // Shift below top of ladder to only show ladder top animation briefly
+      if (goingDown && aboveLadderTop)
+        collision.updateVerticalBounds(diffInTopHeight - climbLadderTopShiftOffset);
+    }
+
+    // Move up / down
+    const direction = goingUp ? -1 : 1;
+    const velocity = climbingSpeed * deltaTime.value * direction;
+
+    collision.attemptUpdateVerticalBounds(velocity);
+
+    if (aboveLadderTop) {
+      rightHandClimbing.value = false;
+      leftHandClimbing.value = false;
+      topLadderClimbing.value = true;
+
+      // Shift to top of ladder to only show ladder top animation briefly
+      if (goingUp && diffInTopHeight > climbLadderTopShiftOffset) {
+        const bottom = collision.bounds.value.bottom;
+        const distanceToReachLadderTop = ladderTop - bottom;
+
+        collision.attemptUpdateVerticalBounds(distanceToReachLadderTop);
+        climbing.value = false;
+        return;
+      }
+    } else {
+      topLadderClimbing.value = false;
+      animation.updateClimb();
+    }
+
+    // Stop climbing at end of the ladder and fall to the ground (if not already on the ground)
+    if (goingDown && !onGround && !collision.isInsideLadder()) {
+      climbing.value = false;
+      enableFalling();
+    }
   };
 
   /**
@@ -459,9 +578,18 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
    * Fall until ground is reached
    */
   const applyGravity = () => {
-    if (jumping.value || grounded.value) return;
+    if (jumping.value || climbing.value || grounded.value) return;
 
     if (collision.checkOnGround()) {
+      disableGravity();
+      return;
+    }
+
+    if (collision.checkOnLadder()) {
+      const ladder = collision.getCollidedLadder();
+
+      // Snap to top of ladder, then disable gravity
+      collision.attemptUpdateVerticalBounds(ladder!.bounds.top - collision.bounds.value.bottom);
       disableGravity();
       return;
     }
@@ -473,6 +601,7 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
     const fallRatio = (fallTimeLimit - (fallTimeLimit - fallTime.value)) / fallTimeLimit;
 
     velocity *= fallRatio;
+
     collision.attemptUpdateVerticalBounds(velocity);
   };
 
@@ -530,6 +659,10 @@ export const useMegaMan = (windowService: ReturnType<typeof useWindow>) => {
     walking,
     wasWalking,
     sliding,
+    climbing,
+    rightHandClimbing,
+    leftHandClimbing,
+    topLadderClimbing,
     jumping,
     attacking,
     grounded,

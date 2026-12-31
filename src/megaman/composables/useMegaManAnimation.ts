@@ -9,6 +9,9 @@ export const useMegaManAnimation = (
   walking: Ref<boolean>,
   sliding: Ref<boolean>,
   jumping: Ref<boolean>,
+  climbing: Ref<boolean>,
+  rightHandClimbing: Ref<boolean>,
+  leftHandClimbing: Ref<boolean>,
   grounded: Ref<boolean>,
   attacking: Ref<boolean>
 ) => {
@@ -20,6 +23,9 @@ export const useMegaManAnimation = (
   const maxIdleFrames = 10;
   const blinkStepFrameDelay = 60;
 
+  // Climb Constants
+  const maxClimbState = 30;
+
   // Attack Constants
   const attackAnimationTime = 250;
 
@@ -29,6 +35,7 @@ export const useMegaManAnimation = (
     spawn: spawning.value,
     walk: walking.value,
     jump: jumping.value,
+    climb: climbing.value,
     falling: !grounded.value,
     slide: sliding.value,
     attack: attacking.value,
@@ -53,6 +60,11 @@ export const useMegaManAnimation = (
     }
 
     setTimeout(() => (delayedAfterIdle.value = true), blinkStepFrameDelay);
+  });
+
+  const climbState = ref(0);
+  watch(climbState, (value) => {
+    if (value >= maxClimbState) climbState.value = 0;
   });
 
   let attackTimeout: ReturnType<typeof setTimeout>;
@@ -114,6 +126,18 @@ export const useMegaManAnimation = (
     ++idleState.value;
   };
 
+  /**
+   * Update the climb animation state.
+   */
+  const updateClimb = () => {
+    if (!climbing.value) return;
+
+    ++climbState.value;
+
+    rightHandClimbing.value = climbState.value < maxClimbState / 2;
+    leftHandClimbing.value = climbState.value >= maxClimbState / 2;
+  };
+
   // Watchers for slide and attack states to cancel attack animation
 
   watch(
@@ -139,11 +163,14 @@ export const useMegaManAnimation = (
 
   return {
     blinking,
+    rightHandClimbing,
+    leftHandClimbing,
     updateX,
     updateY,
     updateDirection,
     updateVisibility,
     triggerSpawnAnimation,
     updateIdle,
+    updateClimb,
   };
 };
